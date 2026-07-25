@@ -1,0 +1,541 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نظام تقارير مركز إدارة العميل</title>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --green:#1B3A1B; --green2:#2E6B2E; --bg:#F5F3EE; --card:#ffffff;
+  --line:#e5e2da; --ink:#22301f; --muted:#7c8577;
+  --good:#2E6B2E; --goodbg:#e7f2e7; --warn:#b8860b; --warnbg:#fbf3df; --bad:#b3261e; --badbg:#fbe6e4;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,"Helvetica Neue",Arial,sans-serif;direction:rtl}
+a{color:inherit}
+/* header */
+header{position:sticky;top:0;z-index:50;background:var(--green);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.hwrap{max-width:1180px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{display:flex;flex-direction:column;line-height:1.2}
+.brand b{font-size:19px}
+.brand span{font-size:12px;color:#cfe0cf}
+.live{display:flex;align-items:center;gap:7px;font-size:12px;background:rgba(255,255,255,.10);padding:6px 11px;border-radius:20px}
+.dot{width:9px;height:9px;border-radius:50%;background:#e0b33a}
+.dot.on{background:#57d16a;box-shadow:0 0 0 0 rgba(87,209,106,.7);animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(87,209,106,.6)}70%{box-shadow:0 0 0 9px rgba(87,209,106,0)}100%{box-shadow:0 0 0 0 rgba(87,209,106,0)}}
+.spacer{flex:1}
+.btn{border:0;cursor:pointer;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:600;font-family:inherit}
+.btn-l{background:#fff;color:var(--green)}
+.btn-o{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.3)}
+/* tabs */
+.tabs{max-width:1180px;margin:16px auto 0;padding:0 18px;display:flex;gap:8px;flex-wrap:wrap}
+.tab{background:var(--card);border:1px solid var(--line);border-radius:11px 11px 0 0;padding:11px 20px;cursor:pointer;font-weight:600;font-size:14px;color:var(--muted)}
+.tab.active{color:var(--green);border-bottom-color:var(--card);background:var(--card);box-shadow:0 -2px 8px rgba(0,0,0,.04)}
+main{max-width:1180px;margin:0 auto;padding:0 18px 60px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:0 13px 13px 13px;padding:20px}
+/* toolbar */
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.toolbar h2{margin:0;font-size:20px;color:var(--green)}
+select,input,textarea{font-family:inherit;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13px;background:#fff;color:var(--ink)}
+.nav{display:flex;align-items:center;gap:6px}
+.nav button{border:1px solid var(--line);background:#fff;border-radius:9px;width:34px;height:34px;cursor:pointer;font-size:16px;color:var(--green)}
+.period{font-weight:700;min-width:150px;text-align:center}
+/* KPI grid */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.kpi{border:1px solid var(--line);border-radius:13px;padding:15px;background:#fff;transition:box-shadow .15s,transform .15s;position:relative;overflow:hidden}
+.kpi:hover{box-shadow:0 8px 22px rgba(0,0,0,.08);transform:translateY(-2px)}
+.kpi .lbl{font-size:12.5px;color:var(--muted);margin-bottom:8px;font-weight:600}
+.kpi .val{font-size:27px;font-weight:800;color:var(--ink);line-height:1}
+.kpi .sub{font-size:12px;color:var(--muted);margin-top:7px}
+.kpi .bar{height:5px;border-radius:5px;background:#eee;position:absolute;bottom:0;right:0;left:0}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;margin-top:8px}
+.good{color:var(--good);background:var(--goodbg)} .warn{color:var(--warn);background:var(--warnbg)} .bad{color:var(--bad);background:var(--badbg)}
+.neutral{color:var(--muted);background:#f0efe9}
+.kpi.b-good{border-inline-start:4px solid var(--good)} .kpi.b-warn{border-inline-start:4px solid var(--warn)} .kpi.b-bad{border-inline-start:4px solid var(--bad)} .kpi.b-neutral{border-inline-start:4px solid #cfcabd}
+/* tl summary */
+.tl{margin-top:20px;background:var(--goodbg);border:1px solid #cfe3cf;border-radius:13px;padding:16px}
+.tl h3{margin:0 0 10px;color:var(--green);font-size:15px}
+.tl .row{display:flex;gap:8px;margin-bottom:7px;font-size:13.5px}
+.tl .row b{min-width:120px;color:var(--green2)}
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+th,td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--line)}
+th{background:#f3f1ea;color:var(--green);font-weight:700;font-size:12.5px}
+tr:hover td{background:#faf9f5}
+.sec{margin-top:26px}
+.sec h3{color:var(--green);font-size:16px;margin:0 0 10px;border-inline-start:4px solid var(--green2);padding-inline-start:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card2{border:1px solid var(--line);border-radius:13px;padding:16px}
+.card2 h4{margin:0 0 10px;font-size:14px;color:var(--green2)}
+.chartbox{border:1px solid var(--line);border-radius:13px;padding:14px;height:300px}
+.updown{font-weight:700}.up{color:var(--good)}.down{color:var(--bad)}
+.empty{color:var(--muted);text-align:center;padding:40px;font-size:14px}
+.muted{color:var(--muted);font-size:12.5px}
+/* modal */
+.mask{position:fixed;inset:0;background:rgba(20,30,20,.5);display:none;z-index:100;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px}
+.mask.show{display:flex}
+.modal{background:#fff;border-radius:15px;width:100%;max-width:720px;padding:22px}
+.modal h3{margin:0 0 4px;color:var(--green)}
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:12px;color:var(--muted);font-weight:600}
+.field textarea{resize:vertical;min-height:52px}
+.full{grid-column:1/-1}
+.emprow{display:grid;grid-template-columns:1.4fr .8fr .7fr .7fr .8fr .7fr auto;gap:6px;margin-bottom:6px;align-items:center}
+.emprow input{padding:6px 7px;font-size:12px}
+.emprow .x{border:0;background:var(--badbg);color:var(--bad);border-radius:7px;cursor:pointer;width:30px;height:30px;font-size:15px}
+.modal-actions{display:flex;gap:10px;justify-content:flex-start;margin-top:18px}
+@media(max-width:720px){.two{grid-template-columns:1fr}.fg{grid-template-columns:1fr}.emprow{grid-template-columns:1fr 1fr;}.hwrap .brand b{font-size:16px}}
+</style>
+
+<header>
+  <div class="hwrap">
+    <div class="brand">
+      <b>مركز إدارة العميل — نظام التقارير التشغيلية</b>
+      <span>CRM Operational Reporting · راقب الاستجابة والمبيعات وسرعة التنفيذ</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="live"><span class="dot" id="dot"></span><span id="liveTxt">جارٍ الاتصال…</span></div>
+    <button class="btn btn-o" id="seedBtn">توليد بيانات تجريبية</button>
+    <button class="btn btn-l" id="addBtn">＋ إدخال بيانات اليوم</button>
+  </div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" data-t="daily" onclick="T('daily')">📅 التقرير اليومي</div>
+  <div class="tab" data-t="weekly" onclick="T('weekly')">🗓️ التقرير الأسبوعي</div>
+  <div class="tab" data-t="monthly" onclick="T('monthly')">📈 التقرير الشهري</div>
+</div>
+
+<main>
+  <div class="panel" id="panel"><div class="empty">جارٍ تحميل البيانات…</div></div>
+</main>
+
+<!-- entry modal -->
+<div class="mask" id="mask">
+  <div class="modal">
+    <h3>إدخال / تعديل بيانات يوم</h3>
+    <div class="muted">المصدر واحد معتمد بين نظام المكالمات و CRM و POS.</div>
+    <div class="fg">
+      <div class="field"><label>التاريخ</label><input type="date" id="f_date"></div>
+      <div class="field"><label>المكالمات الواردة</label><input type="number" id="f_incoming"></div>
+      <div class="field"><label>المكالمات المجاب عليها</label><input type="number" id="f_answered"></div>
+      <div class="field"><label>المكالمات الفائتة</label><input type="number" id="f_missed"></div>
+      <div class="field full"><label>سبب الفوات الرئيسي</label><input type="text" id="f_missedReason" placeholder="مثال: ذروة الظهيرة / نقص موظفين"></div>
+      <div class="field"><label>فائتة لم يُرجع إليها</label><input type="number" id="f_notReturned"></div>
+      <div class="field"><label>مُعاودة خلال ١٥ دقيقة (عدد)</label><input type="number" id="f_callback15"></div>
+      <div class="field"><label>متوسط انتظار العميل (ثانية)</label><input type="number" id="f_avgWaitSec"></div>
+      <div class="field"><label>متوسط مدة المكالمة (ثانية)</label><input type="number" id="f_avgCallSec"></div>
+      <div class="field"><label>المبيعات اليومية (دينار)</label><input type="number" id="f_sales"></div>
+      <div class="field"><label>هدف المبيعات اليومي (دينار)</label><input type="number" id="f_salesTarget"></div>
+      <div class="field"><label>عدد الطلبات</label><input type="number" id="f_orders"></div>
+      <div class="field"><label>الفرص البيعية</label><input type="number" id="f_opportunities"></div>
+      <div class="field"><label>مدة تجهيز الطلب (دقيقة)</label><input type="number" id="f_prepMin"></div>
+      <div class="field"><label>الشكاوى (إجمالي)</label><input type="number" id="f_complaints"></div>
+      <div class="field"><label>الشكاوى المعالَجة</label><input type="number" id="f_complaintsResolved"></div>
+      <div class="field"><label>الشكاوى المفتوحة</label><input type="number" id="f_complaintsOpen"></div>
+      <div class="field"><label>رضا العملاء (٪)</label><input type="number" id="f_satisfaction"></div>
+      <div class="field full"><label>خلاصة Team Leader — أهم مشكلة والمؤشر المتأثر</label><textarea id="f_tlProblem"></textarea></div>
+      <div class="field full"><label>السبب الحقيقي للمشكلة</label><textarea id="f_tlCause"></textarea></div>
+      <div class="field full"><label>الإجراء في اليوم التالي + المسؤول</label><textarea id="f_tlAction"></textarea></div>
+    </div>
+    <div class="sec" style="margin-top:16px">
+      <h3>أداء الموظفين</h3>
+      <div class="emprow muted"><span>الموظف</span><span>مكالمات</span><span>مبيعات</span><span>طلبات</span><span>فرص</span><span>جودة٪</span><span></span></div>
+      <div id="empRows"></div>
+      <button class="btn btn-o" style="color:var(--green);border-color:var(--line);background:#f3f1ea;margin-top:6px" id="addEmp">＋ موظف</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-l" style="background:var(--green);color:#fff" id="saveBtn">حفظ</button>
+      <button class="btn btn-o" style="color:var(--green);border-color:var(--line);background:#f3f1ea" id="closeBtn">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- Firebase ---------- */
+var firebaseConfig={apiKey:"AIzaSyCaEJOD5PP3mk9XaPkrG_NsbmMj__7K3PM",authDomain:"markaziyya-d14fd.firebaseapp.com",databaseURL:"https://markaziyya-d14fd-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"markaziyya-d14fd",storageBucket:"markaziyya-d14fd.firebasestorage.app",appId:"1:821492235905:web:b02d4706e18c5269199780"};
+firebase.initializeApp(firebaseConfig);
+var db=firebase.database();
+var DAYS_REF=db.ref("crm/days");
+
+/* ---------- helpers ---------- */
+function ar(n){return (n===null||n===undefined||n==="")?"—":n.toString().replace(/\d/g,function(d){return "٠١٢٣٤٥٦٧٨٩"[d]});}
+function num(n){if(n===null||n===undefined||isNaN(n))return "—";var s=Math.round(n).toLocaleString("en-US");return ar(s);}
+function money(n){if(n===null||n===undefined||isNaN(n))return "—";return num(n)+" د.أ";}
+function pct(n){if(n===null||n===undefined||isNaN(n))return "—";return ar((Math.round(n*10)/10).toString())+"٪";}
+function safeDiv(a,b){return b?a/b:0;}
+function el(id){return document.getElementById(id);}
+function n(v){var x=parseFloat(v);return isNaN(x)?0:x;}
+
+var AR_DAYS=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+var AR_MONTHS=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+function fmtDate(ds){var d=new Date(ds+"T00:00:00");return AR_DAYS[d.getDay()]+" "+ar(d.getDate())+" "+AR_MONTHS[d.getMonth()]+" "+ar(d.getFullYear());}
+function weekKey(ds){var d=new Date(ds+"T00:00:00");d.setDate(d.getDate()-d.getDay());return d.toISOString().slice(0,10);}
+function addDays(ds,k){var d=new Date(ds+"T00:00:00");d.setDate(d.getDate()+k);return d.toISOString().slice(0,10);}
+function monthKey(ds){return ds.slice(0,7);}
+function monthLabel(mk){var p=mk.split("-");return AR_MONTHS[parseInt(p[1],10)-1]+" "+ar(p[0]);}
+function weekLabel(wk){var end=addDays(wk,6);var a=new Date(wk+"T00:00:00"),b=new Date(end+"T00:00:00");return "أسبوع "+ar(a.getDate())+" "+AR_MONTHS[a.getMonth()]+" — "+ar(b.getDate())+" "+AR_MONTHS[b.getMonth()];}
+
+/* status thresholds */
+function stAnswer(r){return r>=95?"good":r>=90?"warn":"bad";}
+function stCallback(r){return r>=95?"good":r>=85?"warn":"bad";}
+function stWait(s){return s<=30?"good":s<=45?"warn":"bad";}
+function stPrep(m){return m<=25?"good":m<=35?"warn":"bad";}
+function stSales(r){return r>=100?"good":r>=90?"warn":"bad";}
+function stZero(v){return v===0?"good":"bad";}
+function stSat(v){return v>=90?"good":v>=80?"warn":"bad";}
+function stLabel(s){return s==="good"?"مطابق":s==="warn"?"مراقبة":s==="bad"?"خارج الهدف":"—";}
+
+/* ---------- state ---------- */
+var ALL={}; var KEYS=[]; var TAB="daily";
+var selDay=null, selWeek=null, selMonth=null;
+var charts={};
+
+/* derive per-day metrics */
+function metrics(d){
+  if(!d)return null;
+  var incoming=n(d.incoming),answered=n(d.answered),missed=n(d.missed);
+  return {
+    incoming:incoming,answered:answered,missed:missed,
+    missedReason:d.missedReason||"",
+    notReturned:n(d.notReturned),
+    callback15:n(d.callback15),
+    answerRate:safeDiv(answered,incoming)*100,
+    callbackRate:safeDiv(n(d.callback15),missed)*100,
+    avgWaitSec:n(d.avgWaitSec),avgCallSec:n(d.avgCallSec),
+    sales:n(d.sales),salesTarget:n(d.salesTarget),
+    salesRate:safeDiv(n(d.sales),n(d.salesTarget))*100,
+    orders:n(d.orders),opportunities:n(d.opportunities),
+    conversion:safeDiv(n(d.orders),n(d.opportunities))*100,
+    avgBasket:safeDiv(n(d.sales),n(d.orders)),
+    prepMin:n(d.prepMin),
+    complaints:n(d.complaints),complaintsResolved:n(d.complaintsResolved),complaintsOpen:n(d.complaintsOpen),
+    satisfaction:n(d.satisfaction),
+    tlProblem:d.tlProblem||"",tlCause:d.tlCause||"",tlAction:d.tlAction||"",
+    employees:d.employees||{}
+  };
+}
+
+/* aggregate a list of day docs */
+function aggregate(list){
+  var a={incoming:0,answered:0,missed:0,notReturned:0,callback15:0,sales:0,salesTarget:0,orders:0,opportunities:0,complaints:0,complaintsResolved:0,complaintsOpen:0,
+    _waitW:0,_callW:0,_prepW:0,_satW:0,_days:0,emp:{}};
+  list.forEach(function(d){
+    a.incoming+=n(d.incoming);a.answered+=n(d.answered);a.missed+=n(d.missed);
+    a.notReturned+=n(d.notReturned);a.callback15+=n(d.callback15);
+    a.sales+=n(d.sales);a.salesTarget+=n(d.salesTarget);
+    a.orders+=n(d.orders);a.opportunities+=n(d.opportunities);
+    a.complaints+=n(d.complaints);a.complaintsResolved+=n(d.complaintsResolved);a.complaintsOpen+=n(d.complaintsOpen);
+    a._waitW+=n(d.avgWaitSec)*Math.max(n(d.answered),1);
+    a._callW+=n(d.avgCallSec)*Math.max(n(d.answered),1);
+    a._prepW+=n(d.prepMin)*Math.max(n(d.orders),1);
+    a._satW+=n(d.satisfaction);a._days++;
+    var e=d.employees||{};
+    for(var k in e){if(!a.emp[k])a.emp[k]={calls:0,sales:0,orders:0,opportunities:0,_qW:0,_qN:0};
+      a.emp[k].calls+=n(e[k].calls);a.emp[k].sales+=n(e[k].sales);a.emp[k].orders+=n(e[k].orders);
+      a.emp[k].opportunities+=n(e[k].opportunities);a.emp[k]._qW+=n(e[k].quality);a.emp[k]._qN++;}
+  });
+  a.answerRate=safeDiv(a.answered,a.incoming)*100;
+  a.callbackRate=safeDiv(a.callback15,a.missed)*100;
+  a.salesRate=safeDiv(a.sales,a.salesTarget)*100;
+  a.conversion=safeDiv(a.orders,a.opportunities)*100;
+  a.avgBasket=safeDiv(a.sales,a.orders);
+  a.avgWaitSec=safeDiv(a._waitW,a.answered);
+  a.avgCallSec=safeDiv(a._callW,a.answered);
+  a.prepMin=safeDiv(a._prepW,a.orders);
+  a.satisfaction=safeDiv(a._satW,a._days);
+  return a;
+}
+
+function daysInWeek(wk){return KEYS.filter(function(k){return weekKey(k)===wk;});}
+function daysInMonth(mk){return KEYS.filter(function(k){return monthKey(k)===mk;});}
+function uniq(arr){var o={};arr.forEach(function(x){o[x]=1;});return Object.keys(o).sort();}
+
+/* ---------- render dispatcher ---------- */
+function T(t){TAB=t;document.querySelectorAll(".tab").forEach(function(x){x.classList.toggle("active",x.dataset.t===t);});render();}
+function render(){
+  if(KEYS.length===0){el("panel").innerHTML='<div class="empty">لا توجد بيانات بعد. اضغط «توليد بيانات تجريبية» أو «إدخال بيانات اليوم».</div>';return;}
+  if(TAB==="daily")renderDaily();
+  else if(TAB==="weekly")renderWeekly();
+  else renderMonthly();
+}
+
+/* ---------- KPI card ---------- */
+function kpi(lbl,val,sub,status,barPct){
+  var cls=status||"neutral";
+  var pill=status?'<span class="pill '+status+'">'+stLabel(status)+'</span>':"";
+  var bar= (barPct!==undefined && barPct!==null)?'<div class="bar" style="background:linear-gradient(90deg,var(--'+(cls==="neutral"?"green2":cls)+') '+Math.min(barPct,100)+'%,#eee '+Math.min(barPct,100)+'%)"></div>':"";
+  return '<div class="kpi b-'+cls+'"><div class="lbl">'+lbl+'</div><div class="val">'+val+'</div>'+(sub?'<div class="sub">'+sub+'</div>':"")+pill+bar+'</div>';
+}
+
+/* ---------- DAILY ---------- */
+function renderDaily(){
+  if(!selDay||KEYS.indexOf(selDay)<0)selDay=KEYS[KEYS.length-1];
+  var m=metrics(ALL[selDay]);
+  var opts=KEYS.slice().reverse().map(function(k){return '<option value="'+k+'"'+(k===selDay?" selected":"")+'>'+fmtDate(k)+'</option>';}).join("");
+  var idx=KEYS.indexOf(selDay);
+  var g="";
+  g+=kpi("١· المكالمات الواردة",num(m.incoming),"إجمالي ما دخل المركز",null,null);
+  g+=kpi("٢· نسبة الرد",pct(m.answerRate),num(m.answered)+" من "+num(m.incoming)+" · الهدف ٩٥٪",stAnswer(m.answerRate),m.answerRate);
+  g+=kpi("٣· المكالمات الفائتة",num(m.missed),m.missedReason?("السبب: "+m.missedReason):"—",m.missed>0?"warn":"good",null);
+  g+=kpi("٤· فائتة لم يُرجع إليها",num(m.notReturned),"الهدف: صفر",stZero(m.notReturned),null);
+  g+=kpi("٥· سرعة المعاودة (١٥ د)",pct(m.callbackRate),num(m.callback15)+" من "+num(m.missed)+" · الهدف ٩٥٪",stCallback(m.callbackRate),m.callbackRate);
+  g+=kpi("٦· متوسط انتظار العميل",ar(Math.round(m.avgWaitSec))+" ث","الهدف: أقل من ٣٠ ثانية",stWait(m.avgWaitSec),100-Math.min(m.avgWaitSec,100));
+  g+=kpi("٧· المبيعات اليومية",money(m.sales),"الهدف "+money(m.salesTarget)+" · "+pct(m.salesRate),stSales(m.salesRate),m.salesRate);
+  g+=kpi("٨· الطلبات ونسبة التحويل",num(m.orders),"التحويل "+pct(m.conversion)+" من "+num(m.opportunities)+" فرصة","neutral",m.conversion);
+  g+=kpi("٩· متوسط قيمة السلة",money(m.avgBasket),"إجمالي المبيعات ÷ الطلبات","neutral",null);
+  g+=kpi("١٠· مدة تجهيز الطلب",ar(Math.round(m.prepMin))+" د","المعيار المبدئي ٢٥ دقيقة",stPrep(m.prepMin),null);
+  g+=kpi("١١· متوسط مدة المكالمة",ar(Math.round(m.avgCallSec))+" ث","مؤشر تشخيصي — يُربط بالجودة والتحويل","neutral",null);
+  g+=kpi("١٢· الشكاوى المفتوحة",num(m.complaintsOpen),"من "+num(m.complaints)+" شكوى · معالَج "+num(m.complaintsResolved)+" · رضا "+pct(m.satisfaction),stZero(m.complaintsOpen),null);
+
+  var tl='<div class="tl"><h3>الخلاصة الإلزامية للـ Team Leader</h3>'+
+    '<div class="row"><b>أهم مشكلة:</b><span>'+(m.tlProblem||"—")+'</span></div>'+
+    '<div class="row"><b>السبب الحقيقي:</b><span>'+(m.tlCause||"—")+'</span></div>'+
+    '<div class="row"><b>الإجراء غداً:</b><span>'+(m.tlAction||"—")+'</span></div></div>';
+
+  var emp=m.employees,empRows="";
+  var eks=Object.keys(emp);
+  if(eks.length){
+    empRows='<div class="sec"><h3>أداء الموظفين — '+fmtDate(selDay)+'</h3><table><thead><tr><th>الموظف</th><th>المكالمات</th><th>المبيعات</th><th>الطلبات</th><th>التحويل</th><th>متوسط السلة</th><th>الجودة</th></tr></thead><tbody>';
+    eks.forEach(function(k){var e=emp[k];var conv=safeDiv(n(e.orders),n(e.opportunities))*100;var bk=safeDiv(n(e.sales),n(e.orders));
+      empRows+='<tr><td><b>'+k+'</b></td><td>'+num(n(e.calls))+'</td><td>'+money(n(e.sales))+'</td><td>'+num(n(e.orders))+'</td><td>'+pct(conv)+'</td><td>'+money(bk)+'</td><td>'+pct(n(e.quality))+'</td></tr>';});
+    empRows+='</tbody></table></div>';
+  }
+
+  el("panel").innerHTML=
+    '<div class="toolbar"><h2>التقرير اليومي</h2><div class="spacer"></div>'+
+    '<div class="nav"><button onclick="stepDay(-1)" '+(idx<=0?"disabled":"")+'>‹</button>'+
+    '<select onchange="selDay=this.value;render()">'+opts+'</select>'+
+    '<button onclick="stepDay(1)" '+(idx>=KEYS.length-1?"disabled":"")+'>›</button></div></div>'+
+    '<div class="grid">'+g+'</div>'+tl+empRows;
+}
+function stepDay(k){var i=KEYS.indexOf(selDay)+k;if(i>=0&&i<KEYS.length){selDay=KEYS[i];render();}}
+
+/* ---------- comparison row ---------- */
+function cmpRow(label,cur,prev,fmt,dir,target){
+  var diff=cur-prev;var arrow=diff>0?"▲":diff<0?"▼":"—";
+  var good = dir==="up"? diff>=0 : dir==="down"? diff<=0 : true;
+  var cls=diff===0?"":good?"up":"down";
+  var st="";
+  if(target!==undefined&&target!==null){var ok = dir==="down"? cur<=target : cur>=target;st='<span class="pill '+(ok?"good":"bad")+'">'+(ok?"مطابق":"خارج الهدف")+'</span>';}
+  return '<tr><td><b>'+label+'</b></td><td>'+fmt(cur)+'</td><td>'+fmt(prev)+'</td><td class="updown '+cls+'">'+arrow+' '+fmt(Math.abs(diff))+'</td><td>'+(st||'<span class="pill neutral">تشخيصي</span>')+'</td></tr>';
+}
+
+/* ---------- WEEKLY ---------- */
+function renderWeekly(){
+  var weeks=uniq(KEYS.map(weekKey));
+  if(!selWeek||weeks.indexOf(selWeek)<0)selWeek=weeks[weeks.length-1];
+  var wi=weeks.indexOf(selWeek);
+  var curList=daysInWeek(selWeek).map(function(k){return ALL[k];});
+  var prevWk=weeks[wi-1];
+  var prevList=prevWk?daysInWeek(prevWk).map(function(k){return ALL[k];}):[];
+  var A=aggregate(curList),P=aggregate(prevList);
+
+  var opts=weeks.slice().reverse().map(function(k){return '<option value="'+k+'"'+(k===selWeek?" selected":"")+'>'+weekLabel(k)+'</option>';}).join("");
+
+  var tbl='<div class="sec"><h3>جدول المقارنة الأسبوعية</h3><table><thead><tr><th>المؤشر</th><th>الأسبوع الحالي</th><th>الأسبوع السابق</th><th>الفرق</th><th>الحالة</th></tr></thead><tbody>';
+  tbl+=cmpRow("نسبة الرد",A.answerRate,P.answerRate,pct,"up",90);
+  tbl+=cmpRow("المكالمات غير المرجوع إليها",A.notReturned,P.notReturned,num,"down",0);
+  tbl+=cmpRow("إجمالي المبيعات مقابل الهدف",A.salesRate,P.salesRate,pct,"up",100);
+  tbl+=cmpRow("عدد الطلبات",A.orders,P.orders,num,"up");
+  tbl+=cmpRow("نسبة التحويل",A.conversion,P.conversion,pct,"up");
+  tbl+=cmpRow("متوسط قيمة السلة",A.avgBasket,P.avgBasket,money,"up");
+  tbl+=cmpRow("متوسط الانتظار (ث)",A.avgWaitSec,P.avgWaitSec,function(x){return ar(Math.round(x))+" ث";},"down",30);
+  tbl+=cmpRow("متوسط التجهيز (د)",A.prepMin,P.prepMin,function(x){return ar(Math.round(x))+" د";},"down",25);
+  tbl+=cmpRow("الشكاوى المفتوحة",A.complaintsOpen,P.complaintsOpen,num,"down",0);
+  tbl+=cmpRow("رضا العملاء",A.satisfaction,P.satisfaction,pct,"up",90);
+  tbl+='</tbody></table></div>';
+
+  /* best/worst day by sales */
+  var bw="";var dk=daysInWeek(selWeek);
+  if(dk.length){
+    var bestS=-1,worstS=1e18,bestD="",worstD="",peakH="";
+    dk.forEach(function(k){var s=n(ALL[k].sales);if(s>bestS){bestS=s;bestD=k;}if(s<worstS){worstS=s;worstD=k;}});
+    bw='<div class="two sec"><div class="card2"><h4>أفضل وأضعف الفترات</h4>'+
+      '<div class="muted" style="margin-bottom:6px">أفضل يوم مبيعاً</div><b style="color:var(--good)">'+fmtDate(bestD)+' — '+money(bestS)+'</b>'+
+      '<div class="muted" style="margin:12px 0 6px">أضعف يوم مبيعاً</div><b style="color:var(--bad)">'+fmtDate(worstD)+' — '+money(worstS)+'</b></div>'+
+      '<div class="card2"><h4>أسباب المشكلات</h4><table><thead><tr><th>اليوم</th><th>الفائتة</th><th>السبب</th></tr></thead><tbody>'+
+        dk.map(function(k){return '<tr><td>'+AR_DAYS[new Date(k+"T00:00:00").getDay()]+'</td><td>'+num(n(ALL[k].missed))+'</td><td class="muted">'+(ALL[k].missedReason||"—")+'</td></tr>';}).join("")+
+      '</tbody></table></div></div>';
+  }
+
+  /* per-employee */
+  var eks=Object.keys(A.emp);var empT="";
+  if(eks.length){
+    empT='<div class="sec"><h3>أداء الموظفين خلال الأسبوع</h3><table><thead><tr><th>الموظف</th><th>المكالمات</th><th>المبيعات</th><th>الطلبات</th><th>التحويل</th><th>متوسط السلة</th><th>الجودة</th></tr></thead><tbody>';
+    eks.sort(function(a,b){return A.emp[b].sales-A.emp[a].sales;}).forEach(function(k){var e=A.emp[k];
+      empT+='<tr><td><b>'+k+'</b></td><td>'+num(e.calls)+'</td><td>'+money(e.sales)+'</td><td>'+num(e.orders)+'</td><td>'+pct(safeDiv(e.orders,e.opportunities)*100)+'</td><td>'+money(safeDiv(e.sales,e.orders))+'</td><td>'+pct(safeDiv(e._qW,e._qN))+'</td></tr>';});
+    empT+='</tbody></table></div>';
+  }
+
+  el("panel").innerHTML=
+    '<div class="toolbar"><h2>التقرير الأسبوعي</h2><div class="spacer"></div>'+
+    '<div class="nav"><button onclick="stepWeek(-1)" '+(wi<=0?"disabled":"")+'>‹</button>'+
+    '<select onchange="selWeek=this.value;render()">'+opts+'</select>'+
+    '<button onclick="stepWeek(1)" '+(wi>=weeks.length-1?"disabled":"")+'>›</button></div></div>'+
+    '<div class="grid"><div style="grid-column:1/-1" class="chartbox"><canvas id="wChart"></canvas></div></div>'+
+    tbl+bw+empT;
+  drawWeekChart(dk);
+}
+function stepWeek(k){var weeks=uniq(KEYS.map(weekKey));var i=weeks.indexOf(selWeek)+k;if(i>=0&&i<weeks.length){selWeek=weeks[i];render();}}
+function drawWeekChart(dk){
+  var ctx=el("wChart");if(!ctx)return;if(charts.w)charts.w.destroy();
+  charts.w=new Chart(ctx,{data:{labels:dk.map(function(k){return AR_DAYS[new Date(k+"T00:00:00").getDay()];}),
+    datasets:[
+      {type:"bar",label:"المبيعات (دينار)",data:dk.map(function(k){return n(ALL[k].sales);}),backgroundColor:"#2E6B2E",borderRadius:6,yAxisID:"y"},
+      {type:"line",label:"نسبة الرد ٪",data:dk.map(function(k){var m=metrics(ALL[k]);return Math.round(m.answerRate);}),borderColor:"#b8860b",backgroundColor:"#b8860b",tension:.3,yAxisID:"y1"}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{font:{family:"Tahoma"}}}},
+      scales:{y:{position:"right",title:{display:true,text:"مبيعات"}},y1:{position:"left",min:0,max:100,grid:{drawOnChartArea:false},title:{display:true,text:"رد ٪"}}}}});
+}
+
+/* ---------- MONTHLY ---------- */
+function renderMonthly(){
+  var months=uniq(KEYS.map(monthKey));
+  if(!selMonth||months.indexOf(selMonth)<0)selMonth=months[months.length-1];
+  var mi=months.indexOf(selMonth);
+  var A=aggregate(daysInMonth(selMonth).map(function(k){return ALL[k];}));
+  var prevM=months[mi-1];
+  var P=prevM?aggregate(daysInMonth(prevM).map(function(k){return ALL[k];})):aggregate([]);
+  var opts=months.slice().reverse().map(function(k){return '<option value="'+k+'"'+(k===selMonth?" selected":"")+'>'+monthLabel(k)+'</option>';}).join("");
+
+  var tbl='<div class="sec"><h3>المؤشرات الشهرية المطلوبة</h3><table><thead><tr><th>المؤشر</th><th>الشهر الحالي</th><th>الشهر السابق</th><th>الفرق</th><th>القرار / الحالة</th></tr></thead><tbody>';
+  tbl+=cmpRow("المبيعات",A.sales,P.sales,money,"up");
+  tbl+=cmpRow("عدد الطلبات",A.orders,P.orders,num,"up");
+  tbl+=cmpRow("نسبة الرد",A.answerRate,P.answerRate,pct,"up",90);
+  tbl+=cmpRow("المكالمات الفائتة",A.missed,P.missed,num,"down");
+  tbl+=cmpRow("نسبة التحويل",A.conversion,P.conversion,pct,"up");
+  tbl+=cmpRow("متوسط السلة",A.avgBasket,P.avgBasket,money,"up");
+  tbl+=cmpRow("متوسط التجهيز (د)",A.prepMin,P.prepMin,function(x){return ar(Math.round(x))+" د";},"down",25);
+  tbl+=cmpRow("الشكاوى المفتوحة",A.complaintsOpen,P.complaintsOpen,num,"down",0);
+  tbl+=cmpRow("رضا العملاء",A.satisfaction,P.satisfaction,pct,"up",90);
+  tbl+='</tbody></table></div>';
+
+  var eks=Object.keys(A.emp);var empT="";
+  if(eks.length){
+    empT='<div class="sec"><h3>أداء الموظفين وجودة المكالمات — الشهر</h3><table><thead><tr><th>الموظف</th><th>المكالمات</th><th>المبيعات</th><th>الطلبات</th><th>التحويل</th><th>الجودة</th><th>التقييم</th></tr></thead><tbody>';
+    eks.sort(function(a,b){return A.emp[b].sales-A.emp[a].sales;}).forEach(function(k,ix){var e=A.emp[k];var q=safeDiv(e._qW,e._qN);
+      var tag=ix===0?'<span class="pill good">أفضل موظف</span>':q<80?'<span class="pill bad">يحتاج دعماً</span>':'<span class="pill neutral">مستقر</span>';
+      empT+='<tr><td><b>'+k+'</b></td><td>'+num(e.calls)+'</td><td>'+money(e.sales)+'</td><td>'+num(e.orders)+'</td><td>'+pct(safeDiv(e.orders,e.opportunities)*100)+'</td><td>'+pct(q)+'</td><td>'+tag+'</td></tr>';});
+    empT+='</tbody></table></div>';
+  }
+
+  var decide='<div class="two sec"><div class="card2"><h4>القرارات التي يجب أن يخرج بها التقرير</h4>'+
+    '<div class="tl" style="margin:0;background:#faf9f5;border-color:var(--line)">'+
+    '<div class="row"><b>الشفتات:</b><span>'+(A.answerRate<90?"زيادة التغطية في ساعات الذروة":"التوزيع الحالي مناسب")+'</span></div>'+
+    '<div class="row"><b>التدريب:</b><span>'+(eks.length&&A.emp[eks.sort(function(a,b){return safeDiv(A.emp[a]._qW,A.emp[a]._qN)-safeDiv(A.emp[b]._qW,A.emp[b]._qN);})[0]]?("دعم "+eks[0]):"—")+'</span></div>'+
+    '<div class="row"><b>رفع المبيعات:</b><span>'+(A.conversion<A.salesRate?"حملة إعادة تنشيط لرفع التحويل":"الحفاظ على الزخم الحالي")+'</span></div>'+
+    '<div class="row"><b>معالجة التشغيل:</b><span>'+(A.prepMin>25?"إزالة سبب تأخير التجهيز":"مدة التجهيز ضمن المعيار")+'</span></div>'+
+    '</div></div>'+
+    '<div class="card2"><h4>قواعد اعتماد التقارير</h4><ul style="margin:0;padding-inline-start:18px;font-size:12.5px;color:var(--muted);line-height:1.9">'+
+    '<li>مصدر الأرقام واحد ومعتمد بين المكالمات و CRM و POS.</li>'+
+    '<li>كل مؤشر أحمر يقابله: السبب، الإجراء، المسؤول، والموعد النهائي.</li>'+
+    '<li>مدة المكالمة مؤشر تشخيصي؛ التقييم يجمع الجودة والمبيعات والتحويل.</li>'+
+    '<li>تُراجع الأهداف بعد أول أسبوعين وفق خط الأساس ثم تُثبّت.</li></ul></div></div>';
+
+  el("panel").innerHTML=
+    '<div class="toolbar"><h2>التقرير الشهري</h2><div class="spacer"></div>'+
+    '<div class="nav"><button onclick="stepMonth(-1)" '+(mi<=0?"disabled":"")+'>‹</button>'+
+    '<select onchange="selMonth=this.value;render()">'+opts+'</select>'+
+    '<button onclick="stepMonth(1)" '+(mi>=months.length-1?"disabled":"")+'>›</button></div></div>'+
+    '<div class="grid">'+
+      kpi("إجمالي المبيعات",money(A.sales),"عدد الطلبات "+num(A.orders),stSales(A.salesRate),A.salesRate)+
+      kpi("نسبة الرد الشهرية",pct(A.answerRate),"فائتة "+num(A.missed),stAnswer(A.answerRate),A.answerRate)+
+      kpi("نسبة التحويل",pct(A.conversion),"من "+num(A.opportunities)+" فرصة","neutral",A.conversion)+
+      kpi("متوسط السلة",money(A.avgBasket),"إجمالي ÷ الطلبات","neutral",null)+
+      kpi("رضا العملاء",pct(A.satisfaction),"متوسط الشهر",stSat(A.satisfaction),A.satisfaction)+
+      kpi("الشكاوى المفتوحة",num(A.complaintsOpen),"من "+num(A.complaints),stZero(A.complaintsOpen),null)+
+    '</div>'+tbl+empT+decide;
+}
+function stepMonth(k){var months=uniq(KEYS.map(monthKey));var i=months.indexOf(selMonth)+k;if(i>=0&&i<months.length){selMonth=months[i];render();}}
+
+/* ---------- entry form ---------- */
+function addEmpRow(name,e){
+  e=e||{};
+  var div=document.createElement("div");div.className="emprow";
+  div.innerHTML='<input class="e-name" placeholder="الاسم" value="'+(name||"")+'">'+
+    '<input class="e-calls" type="number" placeholder="مكالمات" value="'+(e.calls!==undefined?e.calls:"")+'">'+
+    '<input class="e-sales" type="number" placeholder="مبيعات" value="'+(e.sales!==undefined?e.sales:"")+'">'+
+    '<input class="e-orders" type="number" placeholder="طلبات" value="'+(e.orders!==undefined?e.orders:"")+'">'+
+    '<input class="e-opp" type="number" placeholder="فرص" value="'+(e.opportunities!==undefined?e.opportunities:"")+'">'+
+    '<input class="e-q" type="number" placeholder="جودة" value="'+(e.quality!==undefined?e.quality:"")+'">'+
+    '<button class="x" onclick="this.parentNode.remove()">×</button>';
+  el("empRows").appendChild(div);
+}
+function openModal(){
+  var today=new Date().toISOString().slice(0,10);
+  var d=ALL[today]||{};
+  el("f_date").value=today;
+  ["incoming","answered","missed","notReturned","callback15","avgWaitSec","avgCallSec","sales","salesTarget","orders","opportunities","prepMin","complaints","complaintsResolved","complaintsOpen","satisfaction"].forEach(function(f){el("f_"+f).value=(d[f]!==undefined?d[f]:"");});
+  ["missedReason","tlProblem","tlCause","tlAction"].forEach(function(f){el("f_"+f).value=d[f]||"";});
+  el("empRows").innerHTML="";
+  var emp=d.employees||{};var eks=Object.keys(emp);
+  if(eks.length)eks.forEach(function(k){addEmpRow(k,emp[k]);});else{addEmpRow("");addEmpRow("");}
+  el("mask").classList.add("show");
+}
+function loadDate(){
+  var d=ALL[el("f_date").value]||{};
+  ["incoming","answered","missed","notReturned","callback15","avgWaitSec","avgCallSec","sales","salesTarget","orders","opportunities","prepMin","complaints","complaintsResolved","complaintsOpen","satisfaction"].forEach(function(f){el("f_"+f).value=(d[f]!==undefined?d[f]:"");});
+  ["missedReason","tlProblem","tlCause","tlAction"].forEach(function(f){el("f_"+f).value=d[f]||"";});
+  el("empRows").innerHTML="";var emp=d.employees||{};var eks=Object.keys(emp);
+  if(eks.length)eks.forEach(function(k){addEmpRow(k,emp[k]);});else{addEmpRow("");}
+}
+function save(){
+  var date=el("f_date").value;if(!date){alert("اختر التاريخ");return;}
+  var o={};
+  ["incoming","answered","missed","notReturned","callback15","avgWaitSec","avgCallSec","sales","salesTarget","orders","opportunities","prepMin","complaints","complaintsResolved","complaintsOpen","satisfaction"].forEach(function(f){o[f]=n(el("f_"+f).value);});
+  ["missedReason","tlProblem","tlCause","tlAction"].forEach(function(f){o[f]=el("f_"+f).value||"";});
+  var emp={};document.querySelectorAll("#empRows .emprow").forEach(function(r){
+    var nm=r.querySelector(".e-name").value.trim();if(!nm)return;
+    emp[nm]={calls:n(r.querySelector(".e-calls").value),sales:n(r.querySelector(".e-sales").value),orders:n(r.querySelector(".e-orders").value),opportunities:n(r.querySelector(".e-opp").value),quality:n(r.querySelector(".e-q").value)};
+  });
+  o.employees=emp;
+  DAYS_REF.child(date).set(o).then(function(){el("mask").classList.remove("show");});
+}
+
+/* ---------- seed sample data ---------- */
+function seed(){
+  if(!confirm("سيتم توليد بيانات تجريبية لآخر ٤٥ يوماً. متابعة؟"))return;
+  var names=["أحمد","سارة","خالد","نورة","فهد"];
+  var batch={};var base=new Date();
+  for(var i=44;i>=0;i--){
+    var d=new Date(base);d.setDate(d.getDate()-i);var key=d.toISOString().slice(0,10);
+    var wd=d.getDay();var peak=(wd===4||wd===5)?1.25:1;
+    var incoming=Math.round((180+Math.random()*90)*peak);
+    var answerR=0.9+Math.random()*0.09;var answered=Math.round(incoming*answerR);
+    var missed=incoming-answered;var cb=Math.round(missed*(0.85+Math.random()*0.14));
+    var notRet=Math.max(0,missed-cb-Math.round(Math.random()*2));
+    var orders=Math.round((40+Math.random()*35)*peak);var opp=orders+Math.round(orders*(0.4+Math.random()*0.5));
+    var basket=180+Math.random()*140;var sales=Math.round(orders*basket);
+    var emp={};names.forEach(function(nm){var c=Math.round(answered/names.length*(0.7+Math.random()*0.6));var eo=Math.round(orders/names.length*(0.7+Math.random()*0.6));
+      emp[nm]={calls:c,orders:eo,opportunities:eo+Math.round(eo*(0.3+Math.random()*0.6)),sales:Math.round(eo*(180+Math.random()*140)),quality:Math.round(78+Math.random()*20)};});
+    batch[key]={incoming:incoming,answered:answered,missed:missed,missedReason:missed>15?"ذروة الظهيرة ونقص تغطية":"طبيعي",
+      notReturned:notRet,callback15:cb,avgWaitSec:Math.round(18+Math.random()*30),avgCallSec:Math.round(150+Math.random()*120),
+      sales:sales,salesTarget:Math.round((11000)*peak),orders:orders,opportunities:opp,prepMin:Math.round(20+Math.random()*15),
+      complaints:Math.round(Math.random()*6),complaintsResolved:0,complaintsOpen:0,satisfaction:Math.round(82+Math.random()*15),
+      tlProblem:notRet>0?"مكالمات فائتة لم يُعاود الاتصال بها في الذروة":"لا مشكلات جوهرية",
+      tlCause:notRet>0?"تزامن الذروة مع استراحة موظفَين":"—",
+      tlAction:notRet>0?"تعديل جدول الاستراحات — المسؤول: قائد الفريق":"استمرار المتابعة",employees:emp};
+    batch[key].complaintsResolved=Math.max(0,batch[key].complaints-Math.round(Math.random()));
+    batch[key].complaintsOpen=batch[key].complaints-batch[key].complaintsResolved;
+  }
+  DAYS_REF.set(batch);
+}
+
+/* ---------- wiring ---------- */
+el("addBtn").onclick=openModal;
+el("closeBtn").onclick=function(){el("mask").classList.remove("show");};
+el("saveBtn").onclick=save;
+el("addEmp").onclick=function(){addEmpRow("");};
+el("seedBtn").onclick=seed;
+el("f_date").addEventListener("change",loadDate);
+el("mask").addEventListener("click",function(e){if(e.target===el("mask"))el("mask").classList.remove("show");});
+
+/* live connection */
+db.ref(".info/connected").on("value",function(s){var on=s.val()===true;el("dot").classList.toggle("on",on);el("liveTxt").textContent=on?"متصل مباشرة":"غير متصل";});
+
+/* data listener */
+DAYS_REF.on("value",function(snap){ALL=snap.val()||{};KEYS=Object.keys(ALL).sort();render();});
+</script>
